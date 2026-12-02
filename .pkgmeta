@@ -1,0 +1,13 @@
+package-as: InstanceLockoutTracker
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - docs
+  - tests
+  - tools
+  - .github
+  - README.md
+  - CONTRIBUTING.md

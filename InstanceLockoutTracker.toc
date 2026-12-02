@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Instance Lockout Tracker
+## Notes: Your instance lockouts at a glance: how many dungeons you have left this hour, when the next frees up, and every character's raid lockouts. Four looks. /lockout opens it.
+## Author: Instance Lockout Tracker contributors
+## Version: @project-version@
+## IconTexture: Interface\AddOns\InstanceLockoutTracker\Media\IconPortals
+## Category: Dungeons & Raids
+## X-License: MIT
+## X-Website: https://github.com/nikpietanze/InstanceLockoutTracker
+## X-Category: Dungeons & Raids
+## SavedVariables: InstanceLockoutTrackerDB
+## AddonCompartmentFunc: InstanceLockoutTracker_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: InstanceLockoutTracker_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: InstanceLockoutTracker_OnCompartmentLeave
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+
+Core.lua
+Entries.lua
+Saved.lua
+Themes.lua
+Panel.lua
+Minimap.lua
+Options.lua

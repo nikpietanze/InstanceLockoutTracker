@@ -1,0 +1,36 @@
+name: Bug report
+description: Something isn't working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. If the instance count was wrong, say which dungeons you entered and whether you reset them.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: /lockout status
+      description: Paste the output of `/lockout status`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: theme
+    attributes:
+      label: Theme
+      description: Portals, Sandglass, Dial or Blizzard.
+  - type: textarea
+    id: errors
+    attributes:
+      label: Lua errors
+      description: Paste any error text (BugSack/BugGrabber help here).
+      render: text
+  - type: textarea
+    id: messages
+    attributes:
+      label: Game messages
+      description: With `/lockout debug` on, Instance Lockout Tracker echoes the game's instance messages in chat. If the count was wrong, paste what it printed.
+      render: text
