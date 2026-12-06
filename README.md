@@ -19,7 +19,7 @@ Forever lets you enter 5 dungeons an hour. The game doesn't tell you how many yo
 - **Your hourly entries.** Each entry has its own timer, and the panel shows when the next one frees up. Going back into the same dungeon after a wipe doesn't count. Resetting it and going in again does.
 - **Raid lockouts for every character.** Bosses killed and time until the reset for each raid you're saved to. The raids you're not saved to this week are listed too, and so are your alts' lockouts.
 - **Four looks.** **Blizzard** (the default) uses Forever's own window, bars and fonts, so it looks like part of the game. Its portrait is yours: your faction's crest by default, or your class icon or your character's face. Its bars can use any statusbar texture from LibSharedMedia, including the ones your other addons and SharedMedia packs add. **Dial** is a modern dial with every character's raids in one grid. **Portals** has carved slate, with a portal for each entry that closes when you use it and reopens an hour later. **Sandglass** is obsidian and bronze, with an hourglass for each entry that drains over the hour.
-- **A minimap button you can turn off.** It shows how many entries you have left, and hovering over it gives you the summary. The panel also opens from `/lockout` and the addons menu by the minimap.
+- **A minimap button you can turn off.** It shows how many entries you have left, and hovering over it gives you the summary. The panel also opens from `/ilt` and the addons menu by the minimap.
 - **Works solo.** Nothing depends on being in a group.
 - **Reset instances** from the panel when you're solo or the party leader.
 - **Quiet by default.** It prints one line when you use your last entry (you can turn that off). A line when a slot frees up is available but off by default.
@@ -42,20 +42,20 @@ Blizzard hasn't said whether the cap counts per account or per character, so Ins
 
 | Command | What it does |
 |---|---|
-| `/lockout` | Open or close the panel |
-| `/lockout reset` | Reset your instances (solo or party leader, outside) |
-| `/lockout theme [blizzard \| dial \| portals \| sandglass]` | Switch the look, or cycle through them |
-| `/lockout minimap` | Show or hide the minimap button |
-| `/lockout clear` | Forget this hour's entries, if the count is wrong |
-| `/lockout options` | Open the options |
-| `/lockout status` | Print what Instance Lockout Tracker knows, for bug reports |
-| `/lockout debug` | Echo the game's instance messages in chat |
+| `/ilt` | Open or close the panel |
+| `/ilt reset` | Reset your instances (solo or party leader, outside) |
+| `/ilt theme [blizzard \| dial \| portals \| sandglass]` | Switch the look, or cycle through them |
+| `/ilt minimap` | Show or hide the minimap button |
+| `/ilt clear` | Forget this hour's entries, if the count is wrong |
+| `/ilt options` | Open the options |
+| `/ilt status` | Print what Instance Lockout Tracker knows, for bug reports |
+| `/ilt debug` | Echo the game's instance messages in chat |
 
-`/ilt` works as well as `/lockout`. Left-click the minimap button to open the panel and right-click it for options. The addons menu by the minimap does the same.
+Left-click the minimap button to open the panel and right-click it for options. The addons menu by the minimap does the same.
 
 ## Settings
 
-Everything else is under **Esc → Options → AddOns → Instance Lockout Tracker** (or `/lockout options`):
+Everything else is under **Esc → Options → AddOns → Instance Lockout Tracker** (or `/ilt options`):
 
 | Section | Settings |
 |---|---|

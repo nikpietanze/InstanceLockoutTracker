@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Instance Lockout Tracker
-## Notes: Your instance lockouts at a glance: how many dungeons you have left this hour, when the next frees up, and every character's raid lockouts. Four looks. /lockout opens it.
+## Notes: Your instance lockouts at a glance: how many dungeons you have left this hour, when the next frees up, and every character's raid lockouts. Four looks. /ilt opens it.
 ## Author: Instance Lockout Tracker contributors
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01

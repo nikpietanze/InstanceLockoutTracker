@@ -1,6 +1,6 @@
 # In-game test checklist
 
-Run through this list before tagging a release. Note your client build from `/lockout status` and keep BugSack open.
+Run through this list before tagging a release. Note your client build from `/ilt status` and keep BugSack open.
 
 The counting logic is covered by the fake-client tests in `tests/`. Everything about how things look, and the client's real messages and GUIDs, needs a real client. Nothing below has been verified in game yet.
 
@@ -13,11 +13,11 @@ These were unknown when Instance Lockout Tracker was written. Check them first, 
 | Does the portal refill run the right way? | Use one entry in Portals. The ring around the closed portal should start nearly empty and fill clockwise over the hour. | Flip `s.cd:SetReverse(true)` in `Themes.lua`. |
 | Is the Portals slate grained, not flat grey? | Open Portals. Look closely at the panel background: faint diagonal lines, leaning right, about 9px apart, like the mockup. There should be no seams or grid, and they should stay the same size when you resize the panel. | Raise the alpha in `grain:SetVertexColor` in `Themes.lua` (the mockup's is 0.018); redraw `Slate` in `tools/make_media.py`. |
 | Does the Portals tablet lift off the world? | A soft shadow under the panel, deepest below it, faint at the sides, barely above it. No hard lines or blocks where it fades, even after dragging the panel bigger. The rim: a black outline, a slate band, a dark groove, and a faint light line along the top. | The shadow is `UI.Shadow(frame, 18, 0.55)` in `Portals.Skin` (drop, strength). The rim colours are `bevel` and `groove` in `P`. |
-| What does the reset message say? | `/lockout debug`, reset a dungeon from your portrait menu. | If nothing prints and entering again isn't counted, update `RESET_PATTERN` in `Entries.lua`. |
+| What does the reset message say? | `/ilt debug`, reset a dungeon from your portrait menu. | If nothing prints and entering again isn't counted, update `RESET_PATTERN` in `Entries.lua`. |
 | What does the cap message say? | Enter dungeons until the game turns you away, with debug on. | Add the exact text to `TOO_MANY` in `Entries.lua`. |
 | Do raids count toward the hourly cap? | Use 4 entries, zone into a raid, then try a fifth dungeon. | If the game turns you away, make `isDungeon()` in `Entries.lua` accept raids too. |
 | Is the cap per account or per character? | Use 5 entries on one character, then try a dungeon on another. | Change the default `scope` in `Core.lua` and the README. |
-| Are creature GUIDs readable in dungeons? | `/lockout status` inside a dungeon after targeting a mob: `copy` should be a hex value, not `nil`. | Copy detection quietly does nothing; counting falls back to "same map, no reset". |
+| Are creature GUIDs readable in dungeons? | `/ilt status` inside a dungeon after targeting a mob: `copy` should be a hex value, not `nil`. | Copy detection quietly does nothing; counting falls back to "same map, no reset". |
 | Do Forever's bronze atlases load outside the character screens? | Sandglass theme: corners should be Forever's bronze brackets, not plain L shapes. | Nothing to fix; the drawn fallback is intended. |
 | Does the Skills-tab header art stretch cleanly? | Blizzard theme: the "This Hour" and "Raids" headers look like the category headers on the character sheet's Skills tab, with no squashed ends. | Swap `HEADER_ATLAS` in `Themes.lua` for another header atlas, or give the texture a fixed width. |
 | Are the faction crests in Forever's files? | Blizzard theme, default Portrait: an Alliance character shows the gold lion on blue, a Horde character the black emblem on red, filling the round portrait. | If you see a class icon instead, `GetFileIDFromPath` can't find `UI_AllianceIcon-round`/`UI_HordeIcon-round`; pick another crest in `CRESTS` in `Themes.lua`. |
@@ -29,7 +29,7 @@ These were unknown when Instance Lockout Tracker was written. Check them first, 
 | Check | Expected result |
 |---|---|
 | Load | No Lua errors on login or `/reload`. Instance Lockout Tracker appears in the AddOns list and the minimap addons menu with a gold pocket watch. |
-| Open | `/lockout` opens the Blizzard panel: "Dungeon Entries 0 / 5", five green "Ready" rows under This Hour, a Raids section and the weekly reset in the bottom bar. `/lockout` again or Esc closes it. |
+| Open | `/ilt` opens the Blizzard panel: "Dungeon Entries 0 / 5", five green "Ready" rows under This Hour, a Raids section and the weekly reset in the bottom bar. `/ilt` again or Esc closes it. |
 | Move | Drag the panel anywhere; it stays put after `/reload`. |
 | Resize | The cursor turns into the resize arrows over the bottom-right grip. Drag it in every theme. The top-left corner stays put and the text stays the same size. Wider: Blizzard bars grow (up to about 260px) and names get the rest. Dial fits more raid columns, and Portals and Sandglass slots stay together in the middle. Taller: the space opens above the footer, which stays on the bottom edge. It stops at the screen edge and never gets shorter than the content. It's the same after `/reload`, and in every theme. Watch for: Blizzard bar end caps or the header bar looking stretched at full width. |
 | Text sizes | Options > Text: Blizzard reads Title 12, Headings 12, Main text 12, Details 10 pt, and the row names match the game's own 12 pt text (the Skills tab's). Each slider changes only its own text. Switch theme with the options open: the sliders you haven't touched jump to that theme's sizes (Portals: 16/11/13/12); one you set stays in every theme, even if you set it to the theme's own number. Defaults hands it back to the themes. |
@@ -39,7 +39,7 @@ These were unknown when Instance Lockout Tracker was written. Check them first, 
 | Title in the title bar | Blizzard, Title at 20 pt and at 10 pt: the title stays centred in Forever's title bar, its letters inside the bar's art. At 12 pt it sits exactly where other Forever windows put theirs. |
 | Lock | "Lock the panel" on: the grip disappears and the panel can't be dragged. "Reset position and size" puts it back in the middle, at its normal size and 100% scale. |
 | Empty | With no lockouts: "No raid lockouts this week." |
-| Status | `/lockout status` prints the version, build, entries, where you are and the settings. |
+| Status | `/ilt status` prints the version, build, entries, where you are and the settings. |
 
 ## Counting
 
@@ -68,7 +68,7 @@ These were unknown when Instance Lockout Tracker was written. Check them first, 
 
 | Check | Expected result |
 |---|---|
-| Switch | `/lockout theme` cycles Blizzard → Dial → Portals → Sandglass; the options dropdown does the same. An open panel reopens in the new look, in the same place. |
+| Switch | `/ilt theme` cycles Blizzard → Dial → Portals → Sandglass; the options dropdown does the same. An open panel reopens in the new look, in the same place. |
 | Sandglass | Used entries are hourglasses with sand draining; the next to free glows gold; free ones are dim with "free". |
 | Dial | A ring of ticks, one arc per entry, with lit ticks counting down; the centre shows the next free time. The grid lists characters and raids with dots. With more than four raids known, the rest wrap into a second block. |
 | Bar texture | Options → Bar texture: each choice shows a strip of itself, with Forever's own first. Pick one and the open panel's bars change at once. With a SharedMedia pack installed, its textures are listed, and a long list scrolls. Disable the pack: the panel goes back to Forever's bars and the option says "(not loaded)". Greyed out for the other themes. |
@@ -83,7 +83,7 @@ These were unknown when Instance Lockout Tracker was written. Check them first, 
 |---|---|
 | Button | The button shows the theme's icon and a count of entries left. The Portals icon spins slowly until you're at the cap, then stops and greys out with a red 0. |
 | Drag | Drag it around the minimap; it stays there after `/reload`. |
-| Hide | "Minimap button" off (or `/lockout minimap`) hides it; the addons menu entry still works. |
+| Hide | "Minimap button" off (or `/ilt minimap`) hides it; the addons menu entry still works. |
 | Tooltip | Hovering shows instances this hour, next free (ticking) and your lockouts. "Summary tooltip" off hides it. |
 | Clicks | Left-click toggles the panel, right-click opens options, on both the button and the addons menu entry. |
 | Broker | With Titan Panel or ChocolateBar, a Instance Lockout Tracker feed shows "entries left/cap". |

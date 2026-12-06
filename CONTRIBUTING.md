@@ -15,7 +15,7 @@ Thanks for helping out. A few ground rules keep Instance Lockout Tracker small a
 
 | File | What's in it |
 |---|---|
-| `Core.lua` | Saved variables, events, `/lockout`, addon compartment, status |
+| `Core.lua` | Saved variables, events, `/ilt`, addon compartment, status |
 | `Entries.lua` | The hourly count: entering, re-entering, resets, creature GUIDs, the game's cap message |
 | `Saved.lua` | Saved lockouts per character, known raids, weekly reset |
 | `Themes.lua` | The four looks: skins, slots, rows, sections and footers |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- The command is now `/ilt`, after the addon's name. `/lockout` still works.
+
 ## 1.0.0
 
 First release.

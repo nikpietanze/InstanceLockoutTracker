@@ -12,8 +12,8 @@ body:
   - type: textarea
     id: status
     attributes:
-      label: /lockout status
-      description: Paste the output of `/lockout status`.
+      label: /ilt status
+      description: Paste the output of `/ilt status`.
       render: text
     validations:
       required: true
@@ -32,5 +32,5 @@ body:
     id: messages
     attributes:
       label: Game messages
-      description: With `/lockout debug` on, Instance Lockout Tracker echoes the game's instance messages in chat. If the count was wrong, paste what it printed.
+      description: With `/ilt debug` on, Instance Lockout Tracker echoes the game's instance messages in chat. If the count was wrong, paste what it printed.
       render: text

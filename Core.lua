@@ -199,12 +199,12 @@ end
 
 local function printHelp()
 	ns.Print("Commands:")
-	print("  /lockout (or /ilt) - open or close the panel")
-	print("  /lockout reset - reset your instances (solo or party leader, outside)")
-	print("  /lockout theme [blizzard | dial | portals | sandglass] - switch the look")
-	print("  /lockout minimap - show or hide the minimap button")
-	print("  /lockout clear - forget this hour's entries, if the count is wrong")
-	print("  /lockout options | status | debug | help")
+	print("  /ilt - open or close the panel")
+	print("  /ilt reset - reset your instances (solo or party leader, outside)")
+	print("  /ilt theme [blizzard | dial | portals | sandglass] - switch the look")
+	print("  /ilt minimap - show or hide the minimap button")
+	print("  /ilt clear - forget this hour's entries, if the count is wrong")
+	print("  /ilt options | status | debug | help")
 end
 
 -- Addon compartment (the addons button by the minimap).
@@ -240,7 +240,7 @@ function ns.SlashCommand(input)
 		ns.SetTheme(rest ~= "" and rest or nil)
 	elseif word == "minimap" then
 		ns.SetMinimapButton(not ns.db.minimapButton)
-		ns.Print(ns.db.minimapButton and "Minimap button shown." or "Minimap button hidden. /lockout minimap brings it back.")
+		ns.Print(ns.db.minimapButton and "Minimap button shown." or "Minimap button hidden. /ilt minimap brings it back.")
 	elseif word == "clear" then
 		ns.ClearEntries()
 		ns.Print("Forgot this hour's instance entries.")
@@ -254,6 +254,6 @@ function ns.SlashCommand(input)
 	end
 end
 
-SLASH_INSTANCELOCKOUTTRACKER1 = "/lockout"
-SLASH_INSTANCELOCKOUTTRACKER2 = "/ilt"
+SLASH_INSTANCELOCKOUTTRACKER1 = "/ilt"
+SLASH_INSTANCELOCKOUTTRACKER2 = "/lockout" -- 1.0.0's command; still works, no longer shown.
 SlashCmdList.INSTANCELOCKOUTTRACKER = function(input) ns.SlashCommand(input) end

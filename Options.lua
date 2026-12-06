@@ -165,7 +165,7 @@ ns.OnLoad(function()
 		if init and init.SetParentInitializer and themeInit then init:SetParentInitializer(themeInit, blizzardOnly) end
 	end
 	checkbox("minimapButton", "Minimap button",
-		"Show the button on the minimap. /lockout and the addons menu by the minimap open the panel either way.",
+		"Show the button on the minimap. /ilt and the addons menu by the minimap open the panel either way.",
 		true, function(value) ns.SetMinimapButton(value) end)
 	checkbox("tooltips", "Summary tooltip",
 		"Show your instance count, next free slot and lockouts when you point at the minimap button.", true)
