@@ -13,11 +13,16 @@ ns.HOUR = 3600
 local DB_VERSION = 1
 ns.DEFAULTS = {
 	-- Look
-	theme = "portals", -- "portals" | "sandglass" | "dial" | "blizzard"
+	theme = "blizzard", -- "blizzard" | "dial" | "portals" | "sandglass"
+	portrait = "faction", -- Blizzard theme's portrait: "faction" | "class" | "character"
+	barTexture = "default", -- Blizzard theme's bar fill: "default" (Forever's own) or a LibSharedMedia statusbar name
 	minimapButton = true,
 	minimap = { hide = false, minimapPos = 205 }, -- LibDBIcon's own table.
 	tooltips = true,
-	scale = 100, -- Panel scale, percent.
+	scale = 100, -- Panel scale, percent: everything, text and all.
+	size = {}, -- { w, h }: the size you dragged the panel to, kept in every theme.
+	fontSizes = {}, -- Role ("title", "heading", "body", "detail") -> pt, in every theme. Unset roles use the theme's own size.
+	locked = false, -- No dragging or resizing.
 	-- Hourly cap
 	cap = 5,
 	scope = "account", -- "account" | "character": whose entries count toward the cap.
@@ -99,6 +104,13 @@ local function copy(value)
 end
 
 function ns.Migrate(db)
+	-- Pre-release test builds had a single text size (a percentage, then an offset).
+	db.textScale, db.textSize = nil, nil
+	-- They also kept a size per theme; the one you were using becomes the size.
+	if db.sizes then
+		db.size = db.size or db.sizes[db.theme or ns.DEFAULTS.theme] or select(2, next(db.sizes))
+		db.sizes = nil
+	end
 	for key, value in pairs(ns.DEFAULTS) do
 		if db[key] == nil then
 			db[key] = copy(value)
@@ -179,16 +191,17 @@ local function printStatus()
 	local mine = ns.db.chars[ns.Me()]
 	print(("  characters: %d known, %d saved here, weekly reset in %s"):format(chars,
 		mine and mine.saved and #mine.saved or 0, ns.Duration(ns.WeeklyReset())))
-	print(("  theme=%s minimap=%s scale=%d warnLast=%s nudge=%s alts=%s"):format(ns.db.theme,
-		tostring(ns.db.minimapButton), ns.db.scale, tostring(ns.db.warnLast), tostring(ns.db.nudge),
-		tostring(ns.db.showAlts)))
+	print(("  theme=%s minimap=%s scale=%d text=%s locked=%s warnLast=%s nudge=%s alts=%s"):format(ns.db.theme,
+		tostring(ns.db.minimapButton), ns.db.scale, ns.UI and ns.UI.FontSize and ("%d/%d/%d/%d pt"):format(ns.UI.FontSize("title"), ns.UI.FontSize("heading"),
+		ns.UI.FontSize("body"), ns.UI.FontSize("detail")) or "?", tostring(ns.db.locked),
+		tostring(ns.db.warnLast), tostring(ns.db.nudge), tostring(ns.db.showAlts)))
 end
 
 local function printHelp()
 	ns.Print("Commands:")
 	print("  /lockout (or /ilt) - open or close the panel")
 	print("  /lockout reset - reset your instances (solo or party leader, outside)")
-	print("  /lockout theme [portals | sandglass | dial | blizzard] - switch the look")
+	print("  /lockout theme [blizzard | dial | portals | sandglass] - switch the look")
 	print("  /lockout minimap - show or hide the minimap button")
 	print("  /lockout clear - forget this hour's entries, if the count is wrong")
 	print("  /lockout options | status | debug | help")

@@ -282,14 +282,36 @@ function ns.GameSaysCapped()
 	end
 end
 
+-- The same test as "Reset all instances" in your portrait menu
+-- (UnitPopupResetInstancesButtonMixin). CanShowResetInstances() isn't it:
+-- in Forever it says no even when the menu lets you reset.
+function ns.CanResetInstances()
+	if IsInInstance() then return false end
+	if IsInGroup and IsInGroup() then
+		local leader = UnitIsGroupLeader("player")
+		if not issecretvalue(leader) and not leader then return false end
+	end
+	if HasLFGRestrictions and HasLFGRestrictions() then return false end
+	return true
+end
+
 function ns.ResetInstances()
-	if CanShowResetInstances and not CanShowResetInstances() then
-		ns.Print("You can reset instances when you're solo or the party leader, and outside them.")
+	if not ns.CanResetInstances() then
+		ns.Print("You can reset instances when you're outside them, and solo or the party leader.")
 		return
 	end
-	ResetInstances()
-	-- The confirmation can arrive as a secret value, so don't wait for it.
-	ns.MarkReset(nil)
+	ResetInstances() -- The hook below marks your dungeons as reset.
+end
+
+-- The panel's button: the game's own "Reset all instances?" confirmation,
+-- like the portrait menu, falling back to resetting straight away.
+function ns.ConfirmReset()
+	if not ns.CanResetInstances() then return ns.ResetInstances() end
+	if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs.CONFIRM_RESET_INSTANCES then
+		StaticPopup_Show("CONFIRM_RESET_INSTANCES")
+	else
+		ns.ResetInstances()
+	end
 end
 
 -- System messages. Built from the client's own strings where it has them.
@@ -323,6 +345,9 @@ function ns.OnSystemMessage(text)
 end
 
 ns.OnLoad(function()
+	-- Every reset, from this addon, the portrait menu or another addon. The
+	-- game's confirmation can arrive as a secret value, so don't wait for it.
+	hooksecurefunc("ResetInstances", function() ns.MarkReset(nil) end)
 	ns.Prune()
 	ns.On("PLAYER_ENTERING_WORLD", ns.OnZone)
 	ns.On("CHAT_MSG_SYSTEM", ns.OnSystemMessage)

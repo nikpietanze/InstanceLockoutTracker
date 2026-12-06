@@ -31,13 +31,94 @@ function UI.Hex(hex, text)
 	return "|cff" .. hex .. text .. "|r"
 end
 
+-- Text comes in four roles, each with its own size in points:
+--   title    the panel's name
+--   heading  section headers and column labels
+--   body     the rows: dungeon and raid names, characters, the main readout
+--   detail   everything secondary: times, summaries, notes, text in bars, the footer
+-- Each theme sets its own sizes (theme.fonts); the Text options override
+-- them one role at a time (db.fontSizes). Numbers drawn inside artwork (the
+-- dial, portal and hourglass timers) are sized to their art and stay put.
+UI.ROLES = { "title", "heading", "body", "detail" }
+UI.ROLE_RANGE = { title = { 10, 20 }, heading = { 9, 18 }, body = { 9, 18 }, detail = { 8, 16 } }
+
+function UI.FontSize(role)
+	local chosen = ns.db and ns.db.fontSizes and ns.db.fontSizes[role]
+	return chosen or ns.Theme().fonts[role]
+end
+
+-- Every font string the panels make, so a size change reaches them all in
+-- place. Each keeps its font in fs.base: { file, flags, role or size }, plus
+-- the Blizzard font object it was styled from, if any.
+UI.fontStrings = {}
+
+-- Only ever SetFont: it changes the face and size and nothing else. (A font
+-- object would also reset the string's alignment and colour.)
+local function applySize(fs)
+	local base = fs.base
+	local size = base.role and UI.FontSize(base.role) or base.size
+	if base.file and size then fs:SetFont(base.file, size, base.flags) end
+end
+
+local function track(fs, base)
+	if not fs.base then UI.fontStrings[#UI.fontStrings + 1] = fs end
+	fs.base = base
+	applySize(fs)
+end
+
+-- Style a string from a Blizzard font object (GameFontNormal and friends):
+-- the game's face, colour and shadow, at a role's size. Set once, and again
+-- only when the style changes (a row going grey); the role carries over.
+function UI.SetFontObject(fs, object, role)
+	role = role or (fs.base and fs.base.role)
+	if fs.base and fs.base.object == object and fs.base.role == role then return end
+	-- A font object brings its own alignment too; the string keeps its own.
+	local justifyH, justifyV
+	if fs.base then justifyH, justifyV = fs:GetJustifyH(), fs:GetJustifyV() end
+	fs:SetFontObject(object)
+	if justifyH then
+		fs:SetJustifyH(justifyH)
+		fs:SetJustifyV(justifyV)
+	end
+	local file, size, flags = fs:GetFont()
+	track(fs, { object = object, role = role, file = file, flags = flags, size = not role and size or nil })
+end
+
+-- Move a font string to another role (a reused cell that's now a header).
+function UI.SetRole(fs, role)
+	if fs.base.role == role then return end
+	fs.base.role = role
+	applySize(fs)
+end
+
+function UI.ApplyFonts()
+	for _, fs in ipairs(UI.fontStrings) do applySize(fs) end
+	ns.Changed() -- Rows resize to their new text.
+end
+
+-- size: a role name, or a number for text that's part of the artwork.
 function UI.Text(parent, font, size, hex, flags, layer)
 	local fs = parent:CreateFontString(nil, layer or "OVERLAY")
-	fs:SetFont(UI.FONTS[font] or font, size, flags or "")
+	local role = type(size) == "string" and size or nil
+	track(fs, { file = UI.FONTS[font] or font, size = not role and size or nil, role = role, flags = flags or "" })
 	if hex then fs:SetTextColor(UI.RGB(hex)) end
 	fs:SetWordWrap(false)
 	fs:SetJustifyV("MIDDLE")
 	return fs
+end
+
+-- How wide the text is at its size, before any truncation.
+function UI.TextWidth(fs)
+	return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+end
+
+-- One line if it fits the width, else broken at its " · " onto two.
+-- Returns how many lines it took.
+function UI.SetFittedText(fs, text, width)
+	fs:SetText(text)
+	if UI.TextWidth(fs) <= width or not text:find(" · ") then return 1 end
+	fs:SetText((text:gsub(" · ", "\n", 1)))
+	return 2
 end
 
 function UI.Tex(parent, file, layer, hex, alpha, sublevel)
@@ -75,6 +156,38 @@ function UI.Border(frame, hex, alpha, inset, layer)
 	edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
 end
 
+-- A soft drop shadow behind a panel, like CSS box-shadow: 0 <drop>px 40px
+-- black. Media/Shadow is a blurred square 60px in from its edges; its
+-- 120px corners are drawn as they are and the strips between them stretch,
+-- so it fits any size. The middle is under the panel, so it isn't drawn.
+function UI.Shadow(frame, drop, alpha)
+	local SIZE, REACH, CORNER = 256, 60, 120
+	local c, m = CORNER / SIZE, 1 - CORNER / SIZE
+	local function piece(...)
+		local t = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+		t:SetTexture(MEDIA .. "Shadow")
+		t:SetVertexColor(0, 0, 0, alpha)
+		t:SetTexCoord(...)
+		return t
+	end
+	local tl, tr, bl, br = piece(0, c, 0, c), piece(m, 1, 0, c), piece(0, c, m, 1), piece(m, 1, m, 1)
+	for _, corner in ipairs({ tl, tr, bl, br }) do corner:SetSize(CORNER, CORNER) end
+	tl:SetPoint("TOPLEFT", frame, "TOPLEFT", -REACH, REACH - drop)
+	tr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", REACH, REACH - drop)
+	bl:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -REACH, -REACH - drop)
+	br:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", REACH, -REACH - drop)
+	-- Each strip runs between two corners' inner edges.
+	local function strip(a, pointA, b, pointB, ...)
+		local t = piece(...)
+		t:SetPoint("TOPLEFT", a, pointA)
+		t:SetPoint("BOTTOMRIGHT", b, pointB)
+	end
+	strip(tl, "TOPRIGHT", tr, "BOTTOMLEFT", c, m, 0, c) -- Top.
+	strip(bl, "TOPRIGHT", br, "BOTTOMLEFT", c, m, m, 1) -- Bottom.
+	strip(tl, "BOTTOMLEFT", bl, "TOPRIGHT", 0, c, c, m) -- Left.
+	strip(tr, "BOTTOMLEFT", br, "TOPRIGHT", m, 1, c, m) -- Right.
+end
+
 function UI.ClassHex(class)
 	local color = class and (C_ClassColor and C_ClassColor.GetClassColor(class) or RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
 	if color and color.GenerateHexColor then return color:GenerateHexColor():sub(3) end
@@ -97,6 +210,20 @@ local function container(parent, height)
 	return f
 end
 
+-- Portals and Sandglass raid rows: the name on top, bosses under it.
+local function raidRowHeights(unsaved)
+	local body, detail = UI.FontSize("body"), UI.FontSize("detail")
+	if unsaved then return math.max(24, body + 11) end
+	local bossesY = body + 7
+	return bossesY + math.max(12, detail) + 6, bossesY
+end
+
+-- The space for the panel's title: as designed, plus however much bigger
+-- than the theme's own size you've made the title.
+local function titleHeader(designed, themeTitle)
+	return function() return designed + math.max(0, UI.FontSize("title") - themeTitle) end
+end
+
 local function closeButton(frame, hex)
 	local b = CreateFrame("Button", nil, frame)
 	b:SetSize(16, 16)
@@ -112,10 +239,14 @@ end
 -- A text button: the footer's Reset instances.
 local function textButton(parent, label, style)
 	local b = CreateFrame("Button", nil, parent)
-	b.text = UI.Text(b, style.font, style.size, style.color)
+	b.text = UI.Text(b, style.font, "detail", style.color)
 	b.text:SetPoint("CENTER")
 	b.text:SetText(label)
-	b:SetSize(b.text:GetStringWidth() + (style.padX or 0) * 2, style.height or 18)
+	function b:Fit() -- Around its label, at any detail size.
+		self:SetSize(self.text:GetStringWidth() + (style.padX or 0) * 2,
+			math.max(style.height or 18, UI.FontSize("detail") + 6))
+	end
+	b:Fit()
 	if style.fill then
 		b.bg = UI.Rect(b, style.fill, 1, "BACKGROUND")
 		UI.Gradient(b.bg, "VERTICAL", style.fill, 1, style.fillTop or style.fill, 1)
@@ -133,20 +264,43 @@ local function textButton(parent, label, style)
 		self.text:SetTextColor(UI.RGB(style.color))
 		GameTooltip:Hide()
 	end)
-	b:SetScript("OnClick", function() ns.ResetInstances() end)
+	b:SetScript("OnClick", function() ns.ConfirmReset() end)
 	return b
 end
 
 local function footer(parent, style)
 	local f = container(parent, 22)
-	f.weekly = UI.Text(f, "narrow", 12, style.sub)
-	f.weekly:SetPoint("LEFT")
+	f.weekly = UI.Text(f, "narrow", "detail", style.sub)
 	f.button = textButton(f, RESET_INSTANCES and RESET_INSTANCES:gsub("%.%.%.$", "") or "Reset instances", style.button)
-	f.button:SetPoint("RIGHT")
+	-- Side by side when they fit; with big text on a narrow panel the button
+	-- takes its own line under the weekly reset instead of running over it.
+	local GAP = 10
 	function f:Update(now)
 		local weekly = ns.WeeklyReset()
 		self.weekly:SetText(weekly > 0 and ("Weekly reset in %s"):format(ns.Duration(weekly)) or "")
-		self.button:SetShown(not CanShowResetInstances or CanShowResetInstances())
+		self.button:SetShown(ns.CanResetInstances())
+		self.button:Fit()
+		local button = self.button:IsShown() and self.button:GetWidth() + GAP or 0
+		self.weekly:ClearAllPoints()
+		self.button:ClearAllPoints()
+		if UI.TextWidth(self.weekly) + button <= self:GetWidth() then
+			self.stacked = nil
+			self.weekly:SetPoint("LEFT")
+			self.button:SetPoint("RIGHT")
+			if self.button:IsShown() then
+				self.weekly:SetPoint("RIGHT", self.button, "LEFT", -GAP, 0)
+			else
+				self.weekly:SetPoint("RIGHT")
+			end
+			self:SetHeight(math.max(22, self.button:GetHeight() + 2))
+		else
+			self.stacked = true
+			local line = UI.FontSize("detail") + 4
+			self.weekly:SetPoint("TOPLEFT", 0, -2)
+			self.weekly:SetPoint("TOPRIGHT", 0, -2) -- Never past the edge.
+			self.button:SetPoint("TOPRIGHT", 0, -line - 4)
+			self:SetHeight(line + 4 + self.button:GetHeight() + 2)
+		end
 	end
 	return f
 end
@@ -155,7 +309,7 @@ end
 local function bossRow(parent, file, killedHex, aliveHex, aliveAlpha, size, gap, textHex)
 	local f = container(parent, size)
 	f.icons = {}
-	f.text = UI.Text(f, "narrow", 12, textHex)
+	f.text = UI.Text(f, "narrow", "detail", textHex)
 	function f:Set(killed, total)
 		local shown = math.min(total, 10)
 		for i = 1, math.max(shown, #self.icons) do
@@ -185,12 +339,12 @@ local function bossRow(parent, file, killedHex, aliveHex, aliveAlpha, size, gap,
 end
 
 ------------------------------------------------------------------------
--- Portals: carved slate and arcane light (the default).
+-- Portals: carved slate and arcane light.
 ------------------------------------------------------------------------
 local P = {
 	bgTop = "23272e", bg = "1a1d22", edge = "4a515b", outer = "0a0b0d", title = "cfd8ff", text = "dfe6ee",
 	sub = "8d97a3", arc = "8fb8ff", violet = "7b5cf0", bone = "e9dcc0", dim = "4f5763", well = "0b0d11",
-	rim = "3d434c", rimFree = "59607a", warn = "ff8c7a",
+	rim = "3d434c", rimFree = "59607a", warn = "ff8c7a", bevel = "2c3138", groove = "0e1013",
 }
 
 local function portalSlot(parent)
@@ -265,6 +419,8 @@ end
 
 local Portals = {
 	key = "portals",
+	fonts = { title = 16, heading = 11, body = 13, detail = 12 },
+	HeaderHeight = titleHeader(40, 16),
 	label = "Portals",
 	icon = MEDIA .. "IconPortals",
 	spinIcon = true,
@@ -277,19 +433,35 @@ local Portals = {
 }
 
 function Portals.Skin(frame)
-	local bg = UI.Rect(frame, P.bg, 1, "BACKGROUND", -8)
+	UI.Shadow(frame, 18, 0.55) -- Lifts the tablet off the world, as in the mockup.
+	local bg = UI.Rect(frame, P.bg, 1, "BACKGROUND", -7)
 	UI.Gradient(bg, "VERTICAL", P.bg, 1, P.bgTop, 1)
 	bg:SetAllPoints()
-	local grain = UI.Rect(frame, "ffffff", 0.015, "BACKGROUND", -7)
-	grain:SetAllPoints()
-	local aura = UI.Tex(frame, "Glow", "BACKGROUND", "6e78ff", 0.22, -6)
+	-- The slate's grain: fine diagonal stripes, tiled at 1:1 so they stay
+	-- the same size however the panel is resized.
+	local grain = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+	grain:SetTexture(MEDIA .. "Slate", "REPEAT", "REPEAT")
+	grain:SetHorizTile(true)
+	grain:SetVertTile(true)
+	grain:SetVertexColor(1, 1, 1, 0.018)
+	grain:SetPoint("TOPLEFT", 1, -1) -- Inside the outer edge.
+	grain:SetPoint("BOTTOMRIGHT", -1, 1)
+	local aura = UI.Tex(frame, "Glow", "BACKGROUND", "6e78ff", 0.22, -5)
 	aura:SetBlendMode("ADD")
-	aura:SetPoint("TOP", frame, "TOP", 0, 40)
-	aura:SetSize(360, 200)
+	aura:SetPoint("TOPLEFT", frame, "TOPLEFT", -30, 40) -- Spans the panel at any width.
+	aura:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 30, 40)
+	aura:SetHeight(200)
+	-- The tablet's bevel: a near-black outline, two pixels of slate, then a
+	-- dark groove, with a faint highlight along the top.
 	UI.Border(frame, P.outer, 1, 0)
-	UI.Border(frame, P.edge, 0.9, 1)
-	UI.Border(frame, "ffffff", 0.05, 2)
-	frame.title = UI.Text(frame, "morpheus", 16, P.title)
+	UI.Border(frame, P.bevel, 1, 1)
+	UI.Border(frame, P.bevel, 1, 2)
+	UI.Border(frame, P.groove, 1, 3)
+	local highlight = UI.Rect(frame, "ffffff", 0.08, "BORDER", 1)
+	highlight:SetPoint("TOPLEFT", 1, -1)
+	highlight:SetPoint("TOPRIGHT", -1, -1)
+	highlight:SetHeight(1)
+	frame.title = UI.Text(frame, "morpheus", "title", P.title)
 	frame.title:SetShadowColor(0.43, 0.47, 1, 0.6)
 	frame.title:SetShadowOffset(0, 0)
 	frame.title:SetPoint("TOPLEFT", 16, -12)
@@ -314,13 +486,19 @@ function Portals.Slots(parent)
 	lip:SetPoint("BOTTOMRIGHT", well)
 	lip:SetHeight(1)
 	f.slots = {}
-	f.summary = UI.Text(f, "friz", 12, P.sub)
-	f.summary:SetPoint("TOP", well, "BOTTOM", 0, -9)
+	f.summary = UI.Text(f, "friz", "detail", P.sub)
+	f.summary:SetPoint("TOPLEFT", well, "BOTTOMLEFT", 0, -9)
+	f.summary:SetPoint("TOPRIGHT", well, "BOTTOMRIGHT", 0, -9)
+	f.summary:SetJustifyH("CENTER")
+	f.summary:SetWordWrap(true) -- For its own line break; it's measured to fit.
 
 	function f:Update(used, cap, now)
 		local inner = self:GetWidth()
 		local size = math.min(42, (inner - 16 - (cap - 1) * 6) / cap)
-		local step = cap > 1 and (inner - 16 - size) / (cap - 1) or 0
+		-- Spread across the well, but no further apart than reads as one row:
+		-- a wide panel centres them instead.
+		local step = cap > 1 and math.min(size * 1.75, (inner - 16 - size) / (cap - 1)) or 0
+		local left = (inner - size - (cap - 1) * step) / 2
 		for i = 1, math.max(cap, #self.slots) do
 			local slot = self.slots[i]
 			if i <= cap then
@@ -330,7 +508,7 @@ function Portals.Slots(parent)
 				end
 				slot:SetScale(size / 42)
 				slot:ClearAllPoints()
-				local x = (8 + size / 2 + (i - 1) * step) / (size / 42)
+				local x = (left + size / 2 + (i - 1) * step) / (size / 42)
 				slot:SetPoint("CENTER", well, "LEFT", x, 0)
 				slot:Show()
 				local entry = used[i]
@@ -349,14 +527,17 @@ function Portals.Slots(parent)
 			text = UI.Hex(P.text, ("%d %s open"):format(open, open == 1 and "portal" or "portals"))
 				.. " · the next opens in " .. UI.Hex(P.text, ns.Clock(used[1].t + HOUR - now))
 		end
-		self.summary:SetText(text)
+		local lines = UI.SetFittedText(self.summary, text, inner)
+		-- The well, then the summary under it.
+		self:SetHeight(78 + UI.FontSize("detail") + (lines - 1) * (UI.FontSize("detail") + 3))
 	end
 	return f
 end
 
 function Portals.Section(parent, label)
 	local f = container(parent, 22)
-	f.label = UI.Text(f, "morpheus", 11, "6f7a88")
+	function f:Fit() self:SetHeight(math.max(22, UI.FontSize("heading") + 11)) end
+	f.label = UI.Text(f, "morpheus", "heading", "6f7a88")
 	f.label:SetPoint("BOTTOMLEFT", 0, 3)
 	f.label:SetText(label)
 	local line = UI.Rect(f, P.rim, 1, "ARTWORK")
@@ -369,9 +550,9 @@ end
 
 function Portals.RaidRow(parent)
 	local f = container(parent, 36)
-	f.name = UI.Text(f, "friz", 13, P.text)
+	f.name = UI.Text(f, "friz", "body", P.text)
 	f.name:SetPoint("TOPLEFT", 0, -3)
-	f.time = UI.Text(f, "narrow", 12, P.sub)
+	f.time = UI.Text(f, "narrow", "detail", P.sub)
 	f.time:SetPoint("TOPRIGHT", 0, -4)
 	f.lock = UI.Tex(f, "Lock", "ARTWORK", P.sub)
 	f.lock:SetSize(11, 11)
@@ -379,8 +560,6 @@ function Portals.RaidRow(parent)
 	f.name:SetPoint("RIGHT", f.lock, "LEFT", -8, 0)
 	f.name:SetJustifyH("LEFT")
 	f.bosses = bossRow(f, "Skull", P.bone, P.dim, 0.9, 12, 3, P.sub)
-	f.bosses:SetPoint("TOPLEFT", 0, -20)
-	f.bosses:SetPoint("RIGHT")
 	local rule = UI.Rect(f, "ffffff", 0.05, "BORDER")
 	rule:SetHeight(1)
 	rule:SetPoint("BOTTOMLEFT")
@@ -392,14 +571,18 @@ function Portals.RaidRow(parent)
 			self.time:SetText("not saved")
 			self.lock:Hide()
 			self.bosses:Hide()
-			self:SetHeight(24)
+			self:SetHeight(raidRowHeights(true))
 		else
 			self.name:SetTextColor(UI.RGB(P.text))
 			self.time:SetText(ns.Duration(lock.expires - now))
 			self.lock:Show()
+			local height, bossesY = raidRowHeights(false)
+			self.bosses:ClearAllPoints()
+			self.bosses:SetPoint("TOPLEFT", 0, -bossesY)
+			self.bosses:SetPoint("RIGHT")
 			self.bosses:Show()
 			self.bosses:Set(lock.killed, lock.total)
-			self:SetHeight(38)
+			self:SetHeight(height)
 		end
 	end
 	return f
@@ -407,9 +590,9 @@ end
 
 local function altRow(parent, nameFont, subHex)
 	local f = container(parent, 20)
-	f.name = UI.Text(f, nameFont, 13)
+	f.name = UI.Text(f, nameFont, "body")
 	f.name:SetPoint("LEFT")
-	f.summary = UI.Text(f, "narrow", 12, subHex)
+	f.summary = UI.Text(f, "narrow", "detail", subHex)
 	f.summary:SetPoint("RIGHT")
 	f.summary:SetPoint("LEFT", f.name, "RIGHT", 10, 0)
 	f.summary:SetJustifyH("RIGHT")
@@ -417,6 +600,7 @@ local function altRow(parent, nameFont, subHex)
 		self.name:SetText((item.char.name or item.key:match("^[^-]+")))
 		self.name:SetTextColor(UI.RGB(UI.ClassHex(item.char.class)))
 		self.summary:SetText(#item.saved > 0 and UI.AltSummary(item.saved) or "Nothing saved")
+		self:SetHeight(math.max(20, UI.FontSize("body") + 7))
 	end
 	return f
 end
@@ -433,8 +617,7 @@ function Portals.Footer(parent)
 end
 
 function Portals.Empty(parent)
-	local fs = UI.Text(parent, "friz", 12, P.sub)
-	return fs
+	return UI.Text(parent, "friz", "body", P.sub)
 end
 
 ------------------------------------------------------------------------
@@ -519,6 +702,8 @@ end
 
 local Sandglass = {
 	key = "sandglass",
+	fonts = { title = 16, heading = 11, body = 13, detail = 12 },
+	HeaderHeight = titleHeader(38, 16),
 	label = "Sandglass",
 	icon = MEDIA .. "IconSandglass",
 	width = 300,
@@ -572,7 +757,7 @@ function Sandglass.Skin(frame)
 			v:SetPoint(point, frame, point, x, y)
 		end
 	end
-	frame.title = UI.Text(frame, "morpheus", 16, S.gold)
+	frame.title = UI.Text(frame, "morpheus", "title", S.gold)
 	frame.title:SetShadowColor(0, 0, 0, 1)
 	frame.title:SetShadowOffset(1, -1)
 	frame.title:SetPoint("TOPLEFT", 16, -12)
@@ -584,12 +769,17 @@ end
 function Sandglass.Slots(parent)
 	local f = container(parent, GLASS + 16 + 26)
 	f.slots = {}
-	f.summary = UI.Text(f, "friz", 12, S.sub)
-	f.summary:SetPoint("BOTTOM", 0, 2)
+	f.summary = UI.Text(f, "friz", "detail", S.sub)
+	f.summary:SetPoint("BOTTOMLEFT", 0, 2)
+	f.summary:SetPoint("BOTTOMRIGHT", 0, 2)
+	f.summary:SetJustifyH("CENTER")
+	f.summary:SetWordWrap(true) -- For its own line break; it's measured to fit.
 	function f:Update(used, cap, now)
 		local inner = self:GetWidth()
 		local scale = math.min(1, (inner - (cap - 1) * 4) / cap / (GLASS + 8))
-		local step = cap > 1 and (inner - GLASS * scale) / (cap - 1) or 0
+		local size = GLASS * scale
+		local step = cap > 1 and math.min(size * 1.9, (inner - size) / (cap - 1)) or 0
+		local left = (inner - size - (cap - 1) * step) / 2 -- Centred when the panel is wide.
 		for i = 1, math.max(cap, #self.slots) do
 			local slot = self.slots[i]
 			if i <= cap then
@@ -599,7 +789,7 @@ function Sandglass.Slots(parent)
 				end
 				slot:SetScale(scale)
 				slot:ClearAllPoints()
-				slot:SetPoint("TOPLEFT", self, "TOPLEFT", ((i - 1) * step) / scale, 0)
+				slot:SetPoint("TOPLEFT", self, "TOPLEFT", (left + (i - 1) * step) / scale, 0)
 				slot:Show()
 				local entry = used[i]
 				slot:Set(entry and (i == 1 and "next" or "used") or "free", entry, now)
@@ -616,14 +806,17 @@ function Sandglass.Slots(parent)
 			text = UI.Hex(S.text, ("%d of %d"):format(#used, cap)) .. " entries used · next free in "
 				.. UI.Hex(S.text, ns.Clock(used[1].t + HOUR - now))
 		end
-		self.summary:SetText(text)
+		local lines = UI.SetFittedText(self.summary, text, inner)
+		-- The glasses, then the summary.
+		self:SetHeight(GLASS + 16 + UI.FontSize("detail") + 14 + (lines - 1) * (UI.FontSize("detail") + 3))
 	end
 	return f
 end
 
 function Sandglass.Section(parent, label)
 	local f = container(parent, 24)
-	f.label = UI.Text(f, "morpheus", 11, S.edge)
+	function f:Fit() self:SetHeight(math.max(24, UI.FontSize("heading") + 13)) end
+	f.label = UI.Text(f, "morpheus", "heading", S.edge)
 	f.label:SetPoint("CENTER", 0, -1)
 	f.label:SetText(label)
 	local left = UI.Rect(f, S.edge, 1, "ARTWORK")
@@ -641,15 +834,13 @@ end
 
 function Sandglass.RaidRow(parent)
 	local f = container(parent, 36)
-	f.name = UI.Text(f, "friz", 13, S.gold)
+	f.name = UI.Text(f, "friz", "body", S.gold)
 	f.name:SetPoint("TOPLEFT", 0, -3)
-	f.time = UI.Text(f, "narrow", 12, S.sub)
+	f.time = UI.Text(f, "narrow", "detail", S.sub)
 	f.time:SetPoint("TOPRIGHT", 0, -4)
 	f.name:SetPoint("RIGHT", f.time, "LEFT", -8, 0)
 	f.name:SetJustifyH("LEFT")
 	f.bosses = bossRow(f, "Diamond", S.sand, S.edge, 0.55, 9, 4, S.sub)
-	f.bosses:SetPoint("TOPLEFT", 0, -20)
-	f.bosses:SetPoint("RIGHT")
 	local rule = UI.Rect(f, S.edge, 0.25, "BORDER")
 	rule:SetHeight(1)
 	rule:SetPoint("BOTTOMLEFT")
@@ -660,13 +851,17 @@ function Sandglass.RaidRow(parent)
 			self.name:SetTextColor(UI.RGB(S.sub))
 			self.time:SetText("not saved")
 			self.bosses:Hide()
-			self:SetHeight(24)
+			self:SetHeight(raidRowHeights(true))
 		else
 			self.name:SetTextColor(UI.RGB(S.gold))
 			self.time:SetText("resets in " .. ns.Duration(lock.expires - now))
+			local height, bossesY = raidRowHeights(false)
+			self.bosses:ClearAllPoints()
+			self.bosses:SetPoint("TOPLEFT", 0, -bossesY)
+			self.bosses:SetPoint("RIGHT")
 			self.bosses:Show()
 			self.bosses:Set(lock.killed, lock.total)
-			self:SetHeight(38)
+			self:SetHeight(height)
 		end
 	end
 	return f
@@ -681,7 +876,7 @@ function Sandglass.Footer(parent)
 end
 
 function Sandglass.Empty(parent)
-	return UI.Text(parent, "friz", 12, S.sub)
+	return UI.Text(parent, "friz", "body", S.sub)
 end
 
 ------------------------------------------------------------------------
@@ -749,6 +944,8 @@ end
 
 local Dial = {
 	key = "dial",
+	fonts = { title = 13, heading = 11, body = 13, detail = 12 },
+	HeaderHeight = titleHeader(34, 13),
 	label = "Dial",
 	icon = MEDIA .. "IconDial",
 	width = 300,
@@ -763,7 +960,7 @@ function Dial.Skin(frame)
 	local bg = UI.Rect(frame, D.bg, 0.92, "BACKGROUND", -8)
 	bg:SetAllPoints()
 	UI.Border(frame, D.line, 0.09, 0)
-	frame.title = UI.Text(frame, "narrow", 13, D.sub)
+	frame.title = UI.Text(frame, "narrow", "title", D.sub)
 	frame.title:SetPoint("TOPLEFT", 14, -12)
 	frame.title:SetText("LOCKOUTS")
 	frame.close = closeButton(frame, D.sub)
@@ -774,19 +971,48 @@ function Dial.Slots(parent)
 	local f = container(parent, DIAL + 4)
 	f.dial = dial(f)
 	f.dial:SetPoint("TOPLEFT")
-	f.rows = {}
+	f.rows, f.keys = {}, {}
 	for i, label in ipairs({ "Entries", "Last entered", "Weekly reset", "Counting" }) do
-		local key = UI.Text(f, "narrow", 14, D.sub)
-		key:SetPoint("TOPLEFT", f.dial, "TOPRIGHT", 14, -8 - (i - 1) * 21)
+		local key = UI.Text(f, "narrow", "body", D.sub)
 		key:SetText(label)
-		local value = UI.Text(f, "narrow", 14, D.text)
-		value:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -8 - (i - 1) * 21)
-		value:SetPoint("LEFT", key, "RIGHT", 6, 0)
+		local value = UI.Text(f, "narrow", "body", D.text)
 		value:SetJustifyH("RIGHT")
-		f.rows[i] = value
+		f.keys[i], f.rows[i] = key, value
 	end
 	function f:Update(used, cap, now)
 		self.dial:Update(used, cap, now)
+		self:SetValues(used, cap)
+		-- Keys and values in two columns beside the dial when they fit. With
+		-- big text or a narrow panel, each value goes under its key instead,
+		-- so nothing gets cut short.
+		local body = UI.FontSize("body")
+		local room = self:GetWidth() - DIAL - 14
+		local keys, values = 0, 0
+		for i, key in ipairs(self.keys) do
+			keys = math.max(keys, UI.TextWidth(key))
+			values = math.max(values, UI.TextWidth(self.rows[i]))
+		end
+		self.stacked = keys + 8 + values > room or nil
+		local step = self.stacked and (2 * body + 10) or (body + 8)
+		for i, key in ipairs(self.keys) do
+			local y = -8 - (i - 1) * step
+			local value = self.rows[i]
+			key:ClearAllPoints()
+			value:ClearAllPoints()
+			key:SetPoint("TOPLEFT", self.dial, "TOPRIGHT", 14, y)
+			if self.stacked then
+				value:SetPoint("TOPLEFT", key, "BOTTOMLEFT", 0, -2)
+				value:SetPoint("RIGHT", self, "RIGHT")
+				value:SetJustifyH("LEFT")
+			else
+				value:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, y)
+				value:SetPoint("LEFT", key, "RIGHT", 8, 0)
+				value:SetJustifyH("RIGHT")
+			end
+		end
+		self:SetHeight(math.max(DIAL + 4, 8 + #self.keys * step))
+	end
+	function f:SetValues(used, cap)
 		self.rows[1]:SetText(("%d / %d"):format(#used, cap))
 		self.rows[1]:SetTextColor(UI.RGB(#used >= cap and D.bad or D.text))
 		local last = used[#used]
@@ -800,10 +1026,11 @@ end
 
 function Dial.Section(parent, label, note)
 	local f = container(parent, 26)
-	f.label = UI.Text(f, "narrow", 11, D.sub)
+	function f:Fit() self:SetHeight(math.max(26, UI.FontSize("heading") + 15)) end
+	f.label = UI.Text(f, "narrow", "heading", D.sub)
 	f.label:SetPoint("BOTTOMLEFT", 0, 4)
 	f.label:SetText(label)
-	f.note = UI.Text(f, "narrow", 11, D.sub)
+	f.note = UI.Text(f, "narrow", "heading", D.sub)
 	f.note:SetPoint("BOTTOMRIGHT", 0, 4)
 	f.note:SetText(note and note:upper() or "")
 	return f
@@ -814,14 +1041,14 @@ function Dial.Matrix(parent)
 	local f = container(parent, 20)
 	f.cells = {}
 	f.lines = {}
-	f.empty = UI.Text(f, "narrow", 13, D.sub)
+	f.empty = UI.Text(f, "narrow", "body", D.sub)
 	f.empty:SetPoint("TOPLEFT", 0, -4)
-	local NAME_W, ROW_H = 84, 22
+	local NAME_W, COL_MIN, COL_MAX = 84, 46, 90
 	local function cell(i)
 		local c = f.cells[i]
 		if not c then
 			c = {}
-			c.text = UI.Text(f, "narrow", 13, D.text)
+			c.text = UI.Text(f, "narrow", "body", D.text)
 			c.dot = UI.Tex(f, "Dot", "ARTWORK")
 			c.dot:SetSize(9, 9)
 			f.cells[i] = c
@@ -847,17 +1074,21 @@ function Dial.Matrix(parent)
 		if #raids == 0 then
 			self.empty:SetText("No raid lockouts yet.")
 			self.empty:Show()
-			self:SetHeight(24)
+			self:SetHeight(math.max(24, UI.FontSize("body") + 11))
 			return
 		end
+		local ROW_H = math.max(22, UI.FontSize("body") + 9)
 		self.empty:Hide()
-		-- Four raids across; more wrap into another block below.
-		local perRow = math.min(#raids, 4)
-		local colW = (self:GetWidth() - NAME_W) / perRow
+		-- As many raids across as fit (four at the normal width); the rest
+		-- wrap into another block below.
+		local perRow = math.max(1, math.min(#raids, math.floor((self:GetWidth() - NAME_W) / COL_MIN)))
+		-- Columns stay close enough to read across a row on a wide panel.
+		local colW = math.min(COL_MAX, (self:GetWidth() - NAME_W) / perRow)
 		local n, rule, top = 0, 0, 0
-		local function put(text, hex, x, y, justify)
+		local function put(text, hex, x, y, justify, role)
 			n = n + 1
 			local c = cell(n)
+			UI.SetRole(c.text, role or "body")
 			c.text:ClearAllPoints()
 			c.text:SetWidth(justify == "LEFT" and NAME_W - 4 or colW)
 			c.text:SetPoint("TOPLEFT", self, "TOPLEFT", x, y)
@@ -871,7 +1102,7 @@ function Dial.Matrix(parent)
 		for first = 1, #raids, perRow do
 			local last = math.min(#raids, first + perRow - 1)
 			for j = first, last do
-				put(ns.ShortName(raids[j]):upper(), D.sub, NAME_W + (j - first) * colW, top)
+				put(ns.ShortName(raids[j]):upper(), D.sub, NAME_W + (j - first) * colW, top, nil, "heading")
 			end
 			for r, item in ipairs(chars) do
 				local y = top - r * ROW_H
@@ -920,133 +1151,317 @@ function Dial.Footer(parent)
 end
 
 function Dial.Empty(parent)
-	return UI.Text(parent, "narrow", 13, D.sub)
+	return UI.Text(parent, "narrow", "body", D.sub)
 end
 
 ------------------------------------------------------------------------
--- Blizzard: Forever's own window, buttons and fonts, as if the game
--- shipped it. The frame is ButtonFrameTemplate, so it picks up whatever
--- art Forever gives its other windows.
+-- Blizzard (the default): built from the same pieces as Forever's own windows. The frame
+-- is ButtonFrameTemplate; headers, rows and bars match the character
+-- sheet's Skills and Reputation tabs (ColoredProgressBarTemplate).
 ------------------------------------------------------------------------
-local PORTRAIT = "Interface\\EncounterJournal\\UI-EJ-PortraitIcon"
-local ENTRY_ICON = "Interface\\Icons\\Achievement_Dungeon_ClassicDungeonMaster"
-local SLOT = 36
+local PORTRAIT = "Interface\\Icons\\INV_Misc_PocketWatch_01" -- Last resort only.
 
-local function blizzText(parent, fontObject, justify)
-	local fs = parent:CreateFontString(nil, "OVERLAY", fontObject)
+-- The portrait is yours, the way Forever's own windows do it: your faction's
+-- crest, your class, or your character's face. A character with no faction
+-- yet (a pandaren before choosing) gets their class instead.
+local CRESTS = {
+	Alliance = "Interface\\Icons\\UI_AllianceIcon-round",
+	Horde = "Interface\\Icons\\UI_HordeIcon-round",
+}
+local CLASS_CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles" -- As SetPortraitToClassIcon uses.
+-- Uncropped: the disc already reaches past the portrait's round mask, and
+-- any crop clips the crest's edges.
+local FULL_COORDS = { 0, 1, 0, 1 }
+
+-- Is this file (a path or a file ID) in the client? Unknown art draws as
+-- nothing, so anything optional is checked before it's used.
+function ns.FileKnown(file)
+	if type(file) == "number" then return true end
+	if C_UIFileAsset and C_UIFileAsset.IsKnownFile then return C_UIFileAsset.IsKnownFile(file) and true or false end
+	if GetFileIDFromPath then return GetFileIDFromPath(file) ~= nil end
+	return true
+end
+local inClient = ns.FileKnown
+
+local function playerFaction()
+	local faction = UnitFactionGroup("player")
+	if issecretvalue and issecretvalue(faction) then return nil end
+	return faction
+end
+
+-- kind: "faction" | "class" | "character". Returns the file and texcoords
+-- that stand for the player. The character's face can't be a file, so
+-- "character" gives the class icon here (the minimap button); the panel
+-- draws the face itself.
+function ns.Emblem(kind)
+	if kind ~= "class" and kind ~= "character" then
+		local crest = CRESTS[playerFaction()]
+		if crest and inClient(crest) then return crest, FULL_COORDS end
+	end
+	local _, class = UnitClass("player")
+	local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+	if coords then return CLASS_CIRCLES, coords end
+	return PORTRAIT, FULL_COORDS
+end
+
+-- The minimap and broker icon: the Blizzard theme's follows the portrait.
+function ns.ThemeIcon()
+	local theme = ns.Theme()
+	if theme.emblem then return ns.Emblem(ns.db and ns.db.portrait) end
+	return theme.icon, nil
+end
+local BUTTON_BAR = 36 -- The strip under the inset; the template's is 26, too tight for a button.
+
+local function blizzText(parent, fontObject, role, justify)
+	local fs = parent:CreateFontString(nil, "OVERLAY")
+	UI.SetFontObject(fs, fontObject, role)
 	fs:SetWordWrap(false)
 	fs:SetJustifyH(justify or "LEFT")
 	return fs
 end
 
--- An action-button-like slot: the entry icon, the game's own cooldown sweep
--- while it's used, and the time it frees up underneath.
-local function entrySlot(parent)
-	local s = CreateFrame("Frame", nil, parent)
-	s:SetSize(SLOT, SLOT + 18)
-	s.icon = s:CreateTexture(nil, "BORDER")
-	s.icon:SetSize(SLOT, SLOT)
-	s.icon:SetPoint("TOP")
-	if s.icon:SetTexture(ENTRY_ICON) == false then
-		s.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-	end
-	-- The same frame Forever puts around the character sheet's item slots.
-	s.border = s:CreateTexture(nil, "ARTWORK")
-	s.border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-	s.border:SetSize(SLOT * 47 / 37, SLOT * 47 / 37)
-	s.border:SetPoint("CENTER", s.icon, "CENTER", 0, -1)
-	s.cd = CreateFrame("Cooldown", nil, s, "CooldownFrameTemplate")
-	s.cd:ClearAllPoints()
-	s.cd:SetAllPoints(s.icon)
-	s.cd:SetHideCountdownNumbers(true)
-	s.time = blizzText(s, "GameFontHighlightSmall", "CENTER")
-	s.time:SetPoint("TOP", s.icon, "BOTTOM", 0, -5)
+local function barColor(name)
+	local types = ColoredProgressBarMixin and ColoredProgressBarMixin.ColorType
+	return types and types[name]
+end
 
-	function s:Set(state, entry, now)
-		if state == "free" then
-			self.cd:Hide()
-			self.cdFor = nil
-			self.icon:SetVertexColor(1, 1, 1)
-			self.time:SetText("Ready")
-			self.time:SetTextColor(0.12, 1, 0)
-			return
-		end
-		if self.cdFor ~= entry.t then
-			self.cd:SetCooldown(GetTime() - (now - entry.t), HOUR)
-			self.cdFor = entry.t
-		end
-		self.cd:Show()
-		self.icon:SetVertexColor(0.6, 0.6, 0.6)
-		self.time:SetText(ns.Clock(entry.t + HOUR - now))
-		if state == "next" then
-			self.time:SetTextColor(1, 0.82, 0)
+-- Bars take half the row and grow with the panel, from 140 up to 260: the
+-- widest Forever stretches this bar itself (the stable's experience bar).
+-- Names come first, though: with big text the bars give up room to them,
+-- down to their 140.
+local function nameRoom() return UI.FontSize("body") * 9 + 16 end -- A long dungeon name.
+local function barWidth(rowWidth)
+	return math.max(140, math.min(260, math.floor(math.min(rowWidth * 0.5, rowWidth - nameRoom()))))
+end
+
+-- Bar textures: Forever's own fills by default, or any statusbar texture
+-- from LibSharedMedia (its built-ins, plus whatever your other addons and
+-- SharedMedia packs register). Only the fill changes: the track and its
+-- rounded mask stay Forever's.
+local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+ns.LSM = LSM
+
+-- A custom texture brings its own shading, so it gets one flat tint per
+-- colour. Green is the middle of Forever's green fill (sampled in game);
+-- red and blue are matched to it in weight.
+local TINTS = {
+	Green = { 0.38, 0.66, 0.20 },
+	Blue = { 0.24, 0.50, 0.90 },
+	Red = { 0.80, 0.20, 0.14 },
+	White = { 0.90, 0.90, 0.90 },
+}
+ns.BAR_TINTS = TINTS
+
+-- The fill file for the Bar texture option, or nil for Forever's own.
+function ns.BarTexture()
+	local key = ns.db and ns.db.barTexture
+	if not key or key == "default" or not LSM then return nil end
+	local file = LSM:Fetch("statusbar", key, true)
+	if file and ns.FileKnown(file) then return file end
+	return nil -- Its addon isn't loaded: Forever's own until it is.
+end
+
+-- Forever's progress bar, right-aligned in a row, as on the Skills tab.
+local function progressBar(row)
+	local bar = CreateFrame("Frame", nil, row, "ColoredProgressBarTemplate")
+	bar:SetSize(barWidth(0), 29)
+	bar:SetPoint("RIGHT", -2, 0)
+	UI.SetFontObject(bar.Text, "GameFontHighlightSmall", "detail")
+	-- Forever's fill percent flips the texcoords to suit its atlas; a plain
+	-- texture needs them upright. Its own resize handler calls this too.
+	local setFill = bar.SetFillPercent
+	function bar:SetFillPercent(percent)
+		setFill(self, percent)
+		if self.file then self.Fill:SetTexCoord(0, self.fillPercent or percent, 0, 1) end
+	end
+	function bar:SetBar(percent, colorName, text, dim)
+		local file = ns.BarTexture()
+		if file then
+			if self.file ~= file then
+				self.Fill:SetTexture(file)
+				self.file, self.color = file, nil
+			end
+			self.Fill:SetVertexColor(unpack(TINTS[colorName] or TINTS.White))
 		else
-			self.time:SetTextColor(1, 1, 1)
+			if self.file then
+				self.file, self.color = nil, nil
+				self.Fill:SetVertexColor(1, 1, 1)
+			end
+			local color = barColor(colorName)
+			if color and self.color ~= color then
+				self:SetFillTextureByColorType(color)
+				self.color = color
+			end
+		end
+		self:SetFillPercent(percent)
+		self:SetText(text)
+		if dim then
+			self.Text:SetTextColor(0.5, 0.5, 0.5)
+		else
+			self.Text:SetTextColor(1, 1, 1)
 		end
 	end
-	return s
+	return bar
 end
 
 local Blizzard = {
 	key = "blizzard",
+	-- The game's own: GameFontNormal/Highlight are 12 pt, the Small ones 10.
+	fonts = { title = 12, heading = 12, body = 12, detail = 10 },
 	label = "Blizzard",
 	icon = PORTRAIT,
+	emblem = true, -- Its icon is the player's portrait choice (ns.ThemeIcon).
 	template = "ButtonFrameTemplate",
-	width = 320,
-	pad = 14,
+	width = 340,
+	minWidth = 330, -- The weekly reset and the button side by side.
+	pad = 12,
 	bottomPad = 0, -- The footer sits in the frame's button bar.
 	footerGap = 8,
+	emptyIndent = 6, -- In line with the row names.
+	gripSize = 16, -- Blizzard's own grip size.
+	gripInset = 4,
 	raidsLabel = RAIDS or "Raids",
-	raidsNote = "Resets in",
-	altsLabel = "Other characters",
+	altsLabel = "Other Characters",
 	alts = "list",
 }
 
+-- Its bars are a fixed design, so bigger main text opens a wider window
+-- rather than cutting dungeon names short.
+function Blizzard.NaturalWidth()
+	return Blizzard.width + math.max(0, UI.FontSize("body") - Blizzard.fonts.body) * 12
+end
+
 function Blizzard.Skin(frame)
 	frame:SetTitle("Instance Lockouts")
-	frame:SetPortraitToAsset(PORTRAIT)
+	UI.SetFontObject(frame.GetTitleText and frame:GetTitleText() or frame.TitleText, "GameFontNormal", "title")
+	function frame:UpdatePortrait()
+		local portrait = self:GetPortrait()
+		if ns.db.portrait == "character" and SetPortraitTexture then
+			portrait:SetTexCoord(0, 1, 0, 1)
+			SetPortraitTexture(portrait, "player") -- As the character sheet does.
+			return
+		end
+		local file, coords = ns.Emblem(ns.db.portrait)
+		self:SetPortraitToAsset(file)
+		portrait:SetTexCoord(unpack(coords))
+	end
+	frame:UpdatePortrait()
 	frame.CloseButton:SetScript("OnClick", function() frame:Hide() end)
-	-- The strip beside the portrait, above the inset: this hour at a glance.
-	frame.entriesLabel = blizzText(frame, "GameFontNormal")
+	frame.Inset:ClearAllPoints()
+	frame.Inset:SetPoint("TOPLEFT", 4, -60)
+	frame.Inset:SetPoint("BOTTOMRIGHT", -6, BUTTON_BAR)
+	-- Beside the portrait, above the inset: this hour at a glance.
+	frame.entriesLabel = blizzText(frame, "GameFontNormal", "heading")
 	frame.entriesLabel:SetPoint("TOPLEFT", 66, -31)
-	frame.entriesLabel:SetText("Dungeon entries")
-	frame.entriesCount = blizzText(frame, "GameFontHighlight", "RIGHT")
+	frame.entriesLabel:SetText("Dungeon Entries")
+	frame.entriesCount = blizzText(frame, "GameFontHighlight", "body", "RIGHT")
 	frame.entriesCount:SetPoint("TOPRIGHT", -14, -31)
-	frame.entriesNote = blizzText(frame, "GameFontHighlightSmall")
+	frame.entriesNote = blizzText(frame, "GameFontHighlightSmall", "detail")
 	frame.entriesNote:SetPoint("TOPLEFT", frame.entriesLabel, "BOTTOMLEFT", 0, -4)
-	frame.headerHeight = 70
+	frame.headerHeight = 64
+end
+
+-- "Dungeon Entries" and its note sit between the title bar and the inset;
+-- bigger text moves the inset down rather than spilling into it.
+-- The template puts its 12 pt title 5 down in a 20 px title bar; any other
+-- size stays centred in the bar the same way.
+local TITLE_BAR = 20
+function Blizzard.HeaderHeight(frame)
+	local title = frame.GetTitleText and frame:GetTitleText() or frame.TitleText
+	if title then
+		title:ClearAllPoints()
+		title:SetPoint("TOP", 0, -math.max(0, (TITLE_BAR - UI.FontSize("title")) / 2 + 1))
+		title:SetPoint("LEFT")
+		title:SetPoint("RIGHT")
+	end
+	local insetTop = math.max(60, 31 + UI.FontSize("heading") + 4 + UI.FontSize("detail") + 3)
+	frame.Inset:SetPoint("TOPLEFT", 4, -insetTop)
+	return insetTop + 4
+end
+
+-- The Skills tab's category header: a full-width bar with a gold name.
+local HEADER_ATLAS = "common-button-list-collapseExpand"
+
+local function header(parent, label, note)
+	local f = container(parent, 28)
+	function f:Fit() self:SetHeight(math.max(28, UI.FontSize("heading") + 14)) end
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	if atlas(HEADER_ATLAS) then
+		bg:SetAtlas(HEADER_ATLAS)
+	else
+		bg:SetTexture("Interface\\FriendsFrame\\WhoFrame-ColumnTabs")
+		bg:SetTexCoord(0.078125, 0.90625, 0, 0.75)
+	end
+	bg:SetAllPoints()
+	f.label = blizzText(f, "GameFontNormalLeft", "heading")
+	f.label:SetPoint("LEFT", 10, 0)
+	f.label:SetText(label)
+	f.note = blizzText(f, "GameFontHighlightSmall", "detail", "RIGHT")
+	f.note:SetPoint("RIGHT", -10, 0)
+	f.note:SetText(note or "")
+	return f
+end
+
+local function entryRow(parent)
+	local f = container(parent, 30)
+	f.bar = progressBar(f)
+	f.name = blizzText(f, "GameFontHighlight", "body")
+	f.name:SetPoint("LEFT", 6, 0)
+	f.name:SetPoint("RIGHT", f.bar, "LEFT", -10, 0)
+	function f:Set(entry, now, capped)
+		if not entry then
+			self.name:SetText("Open slot")
+			UI.SetFontObject(self.name, "GameFontDisable")
+			self.bar:SetBar(1, "Green", "Ready")
+			return
+		end
+		self.name:SetText(entry.name ~= "?" and entry.name or "Unknown dungeon")
+		UI.SetFontObject(self.name, "GameFontHighlight")
+		-- Refills over the hour, like a cooldown coming back.
+		self.bar:SetBar((now - entry.t) / HOUR, capped and "Red" or "Blue", ns.Clock(entry.t + HOUR - now))
+	end
+	return f
 end
 
 function Blizzard.Slots(parent)
-	local f = container(parent, SLOT + 18 + 6)
-	f.slots = {}
+	local f = container(parent, 28)
+	f.header = header(f, "This Hour", "Frees in")
+	f.header:SetPoint("TOPLEFT")
+	f.header:SetPoint("TOPRIGHT")
+	f.rows = {}
 	function f:Update(used, cap, now)
-		local inner = self:GetWidth()
-		local scale = math.min(1, (inner - (cap - 1) * 6) / cap / SLOT)
-		local gap = cap > 1 and math.min(14, (inner - cap * SLOT * scale) / (cap - 1)) or 0
-		local span = cap * SLOT * scale + (cap - 1) * gap
-		local left = (inner - span) / 2
-		for i = 1, math.max(cap, #self.slots) do
-			local slot = self.slots[i]
+		local capped = #used >= cap
+		local bar = barWidth(self:GetWidth())
+		self.header:Fit()
+		local top, rowHeight = self.header:GetHeight(), math.max(30, UI.FontSize("body") + 14)
+		-- The column label sits over the bars, whatever their width.
+		self.header.note:ClearAllPoints()
+		self.header.note:SetPoint("CENTER", self.header, "RIGHT", -2 - bar / 2, 0)
+		self.header.note:SetJustifyH("CENTER")
+		for i = 1, math.max(cap, #self.rows) do
+			local row = self.rows[i]
 			if i <= cap then
-				if not slot then
-					slot = entrySlot(self)
-					self.slots[i] = slot
+				if not row then
+					row = entryRow(self)
+					self.rows[i] = row
 				end
-				slot:SetScale(scale)
-				slot:ClearAllPoints()
-				slot:SetPoint("TOPLEFT", self, "TOPLEFT", (left + (i - 1) * (SLOT * scale + gap)) / scale, -4 / scale)
-				slot:Show()
-				local entry = used[i]
-				slot:Set(entry and (i == 1 and "next" or "used") or "free", entry, now)
-			elseif slot then
-				slot:Hide()
+				row.bar:SetWidth(bar)
+				row:ClearAllPoints()
+				row:SetHeight(rowHeight)
+				row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -top - (i - 1) * rowHeight)
+				row:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -top - (i - 1) * rowHeight)
+				row:Show()
+				row:Set(used[i], now, capped)
+			elseif row then
+				row:Hide()
 			end
 		end
+		self:SetHeight(top + cap * rowHeight)
+
 		local frame = self:GetParent()
 		local remaining = math.max(0, cap - #used)
 		frame.entriesCount:SetText(("%d / %d"):format(#used, cap))
-		if remaining == 0 then
+		if capped then
 			frame.entriesCount:SetTextColor(1, 0.13, 0.13)
 		else
 			frame.entriesCount:SetTextColor(1, 1, 1)
@@ -1060,116 +1475,138 @@ function Blizzard.Slots(parent)
 	return f
 end
 
--- A column header like the Raid Information window's.
-function Blizzard.Section(parent, label, note)
-	local f = container(parent, 24)
-	local function tab(l, r)
-		local t = f:CreateTexture(nil, "BACKGROUND")
-		t:SetTexture("Interface\\FriendsFrame\\WhoFrame-ColumnTabs")
-		t:SetTexCoord(l, r, 0, 0.75)
-		return t
-	end
-	local left, right, mid = tab(0, 0.078125), tab(0.90625, 0.96875), tab(0.078125, 0.90625)
-	left:SetWidth(5)
-	left:SetPoint("TOPLEFT")
-	left:SetPoint("BOTTOMLEFT")
-	right:SetWidth(4)
-	right:SetPoint("TOPRIGHT")
-	right:SetPoint("BOTTOMRIGHT")
-	mid:SetPoint("TOPLEFT", left, "TOPRIGHT")
-	mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
-	f.label = blizzText(f, "GameFontHighlightSmall")
-	f.label:SetPoint("LEFT", 8, 0)
-	f.label:SetText(label)
-	f.note = blizzText(f, "GameFontHighlightSmall", "RIGHT")
-	f.note:SetPoint("RIGHT", -8, 0)
-	f.note:SetText(note or "")
-	return f
+function Blizzard.Section(parent, label)
+	return header(parent, label)
 end
 
+-- Raid name and reset on the left, bosses defeated in the bar.
 function Blizzard.RaidRow(parent)
-	local f = container(parent, 34)
-	f.name = blizzText(f, "GameFontNormal")
-	f.name:SetPoint("TOPLEFT", 6, -4)
-	f.time = blizzText(f, "GameFontHighlightSmall", "RIGHT")
-	f.time:SetPoint("TOPRIGHT", -6, -5)
-	f.name:SetPoint("RIGHT", f.time, "LEFT", -8, 0)
-	f.progress = blizzText(f, "GameFontHighlightSmall")
-	f.progress:SetPoint("TOPLEFT", 6, -20)
+	local f = container(parent, 32)
+	f.bar = progressBar(f)
+	f.name = blizzText(f, "GameFontHighlight", "body")
+	f.name:SetPoint("TOPLEFT", 6, -3)
+	f.name:SetPoint("RIGHT", f.bar, "LEFT", -10, 0)
+	f.reset = blizzText(f, "GameFontDisableSmall", "detail")
+	f.reset:SetPoint("BOTTOMLEFT", 6, 4)
 	function f:Set(lock, now)
+		self.bar:SetWidth(barWidth(self:GetWidth()))
 		self.name:SetText(lock.name)
 		if lock.unsaved then
-			self.name:SetTextColor(0.5, 0.5, 0.5)
-			self.time:SetText("Not saved")
-			self.time:SetTextColor(0.5, 0.5, 0.5)
-			self.progress:Hide()
-			self:SetHeight(22)
+			UI.SetFontObject(self.name, "GameFontDisable")
+			self.reset:SetText("")
+			self.name:ClearAllPoints()
+			self.name:SetPoint("LEFT", 6, 0)
+			self.name:SetPoint("RIGHT", self.bar, "LEFT", -10, 0)
+			self.bar:SetBar(0, "Blue", "Not saved", true)
+			self:SetHeight(math.max(30, UI.FontSize("body") + 16))
 			return
 		end
-		self.name:SetTextColor(1, 0.82, 0)
-		self.time:SetText(ns.Duration(lock.expires - now))
-		self.time:SetTextColor(1, 1, 1)
+		UI.SetFontObject(self.name, "GameFontHighlight")
+		self.name:ClearAllPoints()
+		self.name:SetPoint("TOPLEFT", 6, -3)
+		self.name:SetPoint("RIGHT", self.bar, "LEFT", -10, 0)
+		self.reset:SetText("Resets in " .. ns.Duration(lock.expires - now))
+		-- Name and reset time stacked, with the bar beside them.
+		self:SetHeight(math.max(32, UI.FontSize("body") + UI.FontSize("detail") + 10))
+		local total = math.max(lock.total, 1)
 		if lock.total > 0 and lock.killed >= lock.total then
-			self.progress:SetText("Cleared")
-			self.progress:SetTextColor(0.12, 1, 0)
+			self.bar:SetBar(1, "Green", "Cleared")
 		else
-			self.progress:SetText(("%d/%d bosses defeated"):format(lock.killed, lock.total))
-			self.progress:SetTextColor(0.8, 0.8, 0.8)
+			self.bar:SetBar(lock.killed / total, "Blue", ("%d / %d bosses"):format(lock.killed, lock.total))
 		end
-		self.progress:Show()
-		self:SetHeight(34)
 	end
 	return f
 end
 
 function Blizzard.AltRow(parent)
-	local f = container(parent, 20)
-	f.name = blizzText(f, "GameFontNormal")
+	local f = container(parent, 22)
+	f.name = blizzText(f, "GameFontNormal", "body")
 	f.name:SetPoint("LEFT", 6, 0)
-	f.summary = blizzText(f, "GameFontHighlightSmall", "RIGHT")
+	f.summary = blizzText(f, "GameFontHighlightSmall", "detail", "RIGHT")
 	f.summary:SetPoint("RIGHT", -6, 0)
 	f.summary:SetPoint("LEFT", f.name, "RIGHT", 10, 0)
 	function f:Set(item)
 		self.name:SetText(item.char.name or item.key:match("^[^-]+"))
 		self.name:SetTextColor(UI.RGB(UI.ClassHex(item.char.class)))
 		self.summary:SetText(#item.saved > 0 and UI.AltSummary(item.saved) or "Nothing saved")
+		self:SetHeight(math.max(22, UI.FontSize("body") + 10))
 	end
 	return f
 end
 
--- The weekly reset on the left of the button bar, a standard red button on the right.
+-- The weekly reset on the left of the button bar, a standard red button on
+-- the right that greys out when the game won't let you reset. Both sit
+-- centred in the bar, the same distance in from each side.
 function Blizzard.Footer(parent)
-	local f = container(parent, 26)
-	f.weekly = blizzText(f, "GameFontNormalSmall")
-	f.weekly:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 12, 9)
+	local f = container(parent, BUTTON_BAR)
 	f.button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	f.button:SetText(RESET_INSTANCES and RESET_INSTANCES:gsub("%.%.%.$", "") or "Reset instances")
 	local label = f.button:GetFontString()
 	f.button:SetSize(math.max(120, (label and label:GetStringWidth() or 0) + 28), 22)
-	f.button:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -6, 3)
+	-- Centred between the frame's bottom edge (about 4px of border) and the inset.
+	local mid = (BUTTON_BAR + 4) / 2
+	-- 24 in from each side: room on the right for the resize grip in the corner.
+	f.button:SetPoint("RIGHT", parent, "BOTTOMRIGHT", -24, mid)
+	f.weekly = blizzText(f, "GameFontNormalSmall", "detail")
+	f.weekly:SetPoint("LEFT", parent, "BOTTOMLEFT", 24, mid)
+	f.weekly:SetPoint("RIGHT", f.button, "LEFT", -8, 0) -- Truncates rather than runs under it.
+	f.button:SetMotionScriptsWhileDisabled(true)
 	f.button:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(RESET_INSTANCES or "Reset all instances")
-		GameTooltip:AddLine("Starts fresh copies of the dungeons you've been in. Works when you're solo or the party leader and everyone is outside.", 1, 1, 1, true)
+		GameTooltip:AddLine("Starts fresh copies of the dungeons you've been in.", 1, 1, 1, true)
+		if not self:IsEnabled() then
+			GameTooltip:AddLine("Not available right now: you need to be outside, and solo or the party leader.", 1, 0.13, 0.13, true)
+		end
 		GameTooltip:Show()
 	end)
 	f.button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	f.button:SetScript("OnClick", function() ns.ResetInstances() end)
+	f.button:SetScript("OnClick", function() ns.ConfirmReset() end)
+	-- The button bar can't grow, so big text says less rather than lose the time.
+	local WEEKLY = { "Weekly reset in %s", "Weekly reset %s", "Weekly %s", "%s" }
 	function f:Update(now)
 		local weekly = ns.WeeklyReset()
-		self.weekly:SetText(weekly > 0 and ("Weekly reset in %s"):format(ns.Duration(weekly)) or "")
-		self.button:SetShown(not CanShowResetInstances or CanShowResetInstances())
+		local room = parent:GetWidth() - 24 - 24 - self.button:GetWidth() - 8
+		self.weekly:SetText("")
+		if weekly > 0 then
+			for _, form in ipairs(WEEKLY) do
+				self.weekly:SetText(form:format(ns.Duration(weekly)))
+				if UI.TextWidth(self.weekly) <= room then break end
+			end
+		end
+		self.button:SetEnabled(ns.CanResetInstances())
 	end
 	return f
 end
 
 function Blizzard.Empty(parent)
-	return blizzText(parent, "GameFontDisable")
+	return blizzText(parent, "GameFontDisable", "body")
 end
 
-ns.Themes = { portals = Portals, sandglass = Sandglass, dial = Dial, blizzard = Blizzard }
-ns.THEME_ORDER = { "portals", "sandglass", "dial", "blizzard" }
+-- Faction, class art and your face can change under an open panel: logging
+-- in, a pandaren choosing a side, new gear on the portrait.
+local function portraitChanged(unit)
+	if unit and unit ~= "player" then return end
+	if ns.UpdatePortraits then ns.UpdatePortraits() end
+	if ns.UpdateMinimap then ns.UpdateMinimap() end
+end
+ns.On("PLAYER_ENTERING_WORLD", function() portraitChanged() end)
+ns.On("NEUTRAL_FACTION_SELECT_RESULT", function() portraitChanged() end)
+ns.On("UNIT_FACTION", portraitChanged)
+ns.On("UNIT_PORTRAIT_UPDATE", portraitChanged)
+
+-- A SharedMedia texture can register after the panel first draws (its
+-- addon loads later): redraw once the chosen one turns up.
+ns.OnLoad(function()
+	if not LSM then return end
+	LSM.RegisterCallback(ns, "LibSharedMedia_Registered", function(_, mediatype, key)
+		if mediatype == "statusbar" and key == ns.db.barTexture then ns.Changed() end
+	end)
+end)
+
+ns.Themes = { blizzard = Blizzard, dial = Dial, portals = Portals, sandglass = Sandglass }
+ns.THEME_ORDER = { "blizzard", "dial", "portals", "sandglass" } -- Alphabetical; Blizzard is the default.
 
 function ns.Theme()
-	return ns.Themes[ns.db and ns.db.theme] or Portals
+	return ns.Themes[ns.db and ns.db.theme] or Blizzard
 end

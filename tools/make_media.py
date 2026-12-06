@@ -107,6 +107,43 @@ def swirl(size=128):
 	return img.resize((size, size), Image.LANCZOS)
 
 
+def slate(size=64, light=3.0):
+	"""Portals' stone: the mockup's fine diagonal grain, as a seamless tile.
+
+	CSS drew it as repeating-linear-gradient(115deg, white 0 3px, clear 3px
+	9px). Here the gradient runs along (2, 1), within 2 degrees of 115, and
+	whole periods fit the tile both ways, so it repeats without a seam. The
+	bands are opaque white: the addon sets their strength with vertex alpha,
+	which blends more finely than an 8-bit alpha this faint could.
+	"""
+	n = size * SS
+	period = n / 3  # In (2x + y) units, so n and 2n are whole periods: 9.5px apart.
+	band = light * SS * math.sqrt(5)
+	img = Image.new("RGBA", (n, n))
+	px = img.load()
+	for y in range(n):
+		for x in range(n):
+			if (2 * x + y) % period < band:
+				px[x, y] = WHITE
+	return img.resize((size, size), Image.BOX)
+
+
+def shadow(size=256, reach=60, blur=20):
+	"""A soft drop shadow: a white square blurred like CSS box-shadow's 40px.
+
+	CSS blur 40px is a Gaussian with a standard deviation of 20. The square's
+	edges sit `reach` (three deviations) in from the texture's, so it has faded
+	to nothing there. The addon cuts 120px corners (reach plus three deviations
+	in, where the edge is solid) and stretches the strips between them.
+	"""
+	mask = Image.new("L", (size, size))
+	ImageDraw.Draw(mask).rectangle((reach, reach, size - reach - 1, size - reach - 1), fill=255)
+	mask = mask.filter(ImageFilter.GaussianBlur(blur))
+	img = Image.new("RGBA", (size, size), WHITE)
+	img.putalpha(mask)
+	return img
+
+
 def tick(w=16, h=64):
 	"""A rounded bar for the dial's minute ticks."""
 	img = canvas((w, h))
@@ -255,6 +292,8 @@ def main():
 	save_tga(disc(), "Disc")
 	save_tga(glow(), "Glow")
 	save_tga(swirl(), "Swirl")
+	save_tga(slate(), "Slate")
+	save_tga(shadow(), "Shadow")
 	save_tga(tick(), "Tick")
 	save_tga(segment(), "Segment")
 	save_tga(diamond(), "Diamond")

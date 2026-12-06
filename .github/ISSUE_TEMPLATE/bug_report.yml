@@ -21,7 +21,7 @@ body:
     id: theme
     attributes:
       label: Theme
-      description: Portals, Sandglass, Dial or Blizzard.
+      description: Blizzard, Dial, Portals or Sandglass.
   - type: textarea
     id: errors
     attributes:

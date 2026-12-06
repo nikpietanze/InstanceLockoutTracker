@@ -18,7 +18,7 @@ Forever lets you enter 5 dungeons an hour. The game doesn't tell you how many yo
 
 - **Your hourly entries.** Each entry has its own timer, and the panel shows when the next one frees up. Going back into the same dungeon after a wipe doesn't count. Resetting it and going in again does.
 - **Raid lockouts for every character.** Bosses killed and time until the reset for each raid you're saved to. The raids you're not saved to this week are listed too, and so are your alts' lockouts.
-- **Four looks.** **Portals** (the default) has carved slate, with a portal for each entry that closes when you use it and reopens an hour later. **Sandglass** is obsidian and bronze, with an hourglass for each entry that drains over the hour. **Dial** is a modern dial with every character's raids in one grid. **Blizzard** uses Forever's own window, buttons and fonts, so it looks like part of the game.
+- **Four looks.** **Blizzard** (the default) uses Forever's own window, bars and fonts, so it looks like part of the game. Its portrait is yours: your faction's crest by default, or your class icon or your character's face. Its bars can use any statusbar texture from LibSharedMedia, including the ones your other addons and SharedMedia packs add. **Dial** is a modern dial with every character's raids in one grid. **Portals** has carved slate, with a portal for each entry that closes when you use it and reopens an hour later. **Sandglass** is obsidian and bronze, with an hourglass for each entry that drains over the hour.
 - **A minimap button you can turn off.** It shows how many entries you have left, and hovering over it gives you the summary. The panel also opens from `/lockout` and the addons menu by the minimap.
 - **Works solo.** Nothing depends on being in a group.
 - **Reset instances** from the panel when you're solo or the party leader.
@@ -44,7 +44,7 @@ Blizzard hasn't said whether the cap counts per account or per character, so Ins
 |---|---|
 | `/lockout` | Open or close the panel |
 | `/lockout reset` | Reset your instances (solo or party leader, outside) |
-| `/lockout theme [portals \| sandglass \| dial \| blizzard]` | Switch the look, or cycle through them |
+| `/lockout theme [blizzard \| dial \| portals \| sandglass]` | Switch the look, or cycle through them |
 | `/lockout minimap` | Show or hide the minimap button |
 | `/lockout clear` | Forget this hour's entries, if the count is wrong |
 | `/lockout options` | Open the options |
@@ -59,9 +59,12 @@ Everything else is under **Esc → Options → AddOns → Instance Lockout Track
 
 | Section | Settings |
 |---|---|
-| Look | Theme, minimap button, summary tooltip, panel size |
+| Look | Theme, portrait and bar texture (Blizzard), minimap button, summary tooltip, scale, lock the panel, reset position and size |
+| Text | Sizes in points for the title, headings, main text and details. Each shows the theme's own size until you set it; a size you set stays in every theme until you press Defaults. |
 | Hourly cap | Instances per hour (default 5), count per account or per character, warn on your last instance, tell me when a slot frees up |
 | Raids | Show other characters, forget other characters |
+
+Drag the panel to move it, and drag its bottom-right corner to resize it: wider rows get longer bars and more room for names, and extra height goes under the list. It can't shrink smaller than its contents. It remembers the position and size, and keeps that size when you switch theme. To make everything bigger, text included, use Scale in the options.
 
 Your entries and every character's lockouts are saved per account in `InstanceLockoutTrackerDB`.
 
@@ -88,4 +91,4 @@ lua5.1 tests/test_ui.lua .
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The libraries in `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0) keep their own licenses.
+MIT. See [LICENSE](LICENSE). The libraries in `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0 and LibSharedMedia-3.0) keep their own licenses.

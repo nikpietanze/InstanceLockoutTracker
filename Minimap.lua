@@ -69,7 +69,9 @@ function ns.UpdateMinimap()
 	local left, cap = ns.Left(), ns.db.cap
 	local theme = ns.Theme()
 	broker.text = ("%d/%d"):format(left, cap)
-	if broker.icon ~= theme.icon then broker.icon = theme.icon end
+	local icon, coords = ns.ThemeIcon()
+	if broker.iconCoords ~= coords then broker.iconCoords = coords end
+	if broker.icon ~= icon then broker.icon = icon end
 	if not button then return end
 	badge:SetText(left)
 	if left == 0 then
@@ -114,7 +116,8 @@ ns.OnLoad(function()
 		type = "data source",
 		label = ns.SHORT,
 		text = "",
-		icon = ns.Theme().icon,
+		icon = (ns.ThemeIcon()),
+		iconCoords = select(2, ns.ThemeIcon()),
 		OnClick = function(_, mouseButton)
 			if mouseButton == "RightButton" then
 				ns.OpenOptions()
